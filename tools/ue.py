@@ -11,9 +11,14 @@ import uuid
 JOBS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".scratch", "ue_jobs")
 
 
-def run(code, timeout=1800):
-    os.makedirs(JOBS, exist_ok=True)
-    base = os.path.join(JOBS, f"{time.strftime('%H%M%S')}_{uuid.uuid4().hex[:6]}")
+def slot_jobs(slot):
+    """Job folder of game copy `slot` started by tools/serve.sh."""
+    return f"{JOBS}_slot{slot}"
+
+
+def run(code, timeout=1800, jobs=JOBS):
+    os.makedirs(jobs, exist_ok=True)
+    base = os.path.join(jobs, f"{time.strftime('%H%M%S')}_{uuid.uuid4().hex[:6]}")
     with open(base + ".tmp", "w") as f:
         f.write(code)
     os.rename(base + ".tmp", base + ".py")  # atomic: the editor never sees a half-written job

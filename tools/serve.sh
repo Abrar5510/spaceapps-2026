@@ -1,16 +1,30 @@
 #!/bin/bash
 # Host the Marswalk demo at play.marswalk.earth.
 # Starts the Pixel Streaming 2 signalling server (player page on :80, streamer on :8888),
-# a TURN relay, the one-player queue (:8099), then the game streaming into it with no window.
-# Stop everything with: pkill -f "Marswalk.uproject -game"
+# a TURN relay, the player queue (:8099), then SLOTS copies of the game (default 2) streaming into it
+# with no window, so SLOTS people play at once. Each copy is its own mission (streamer id slotN).
+#   SLOTS=3 tools/serve.sh
+# Stop everything with: pkill -f "Marswalk-Mac-Shipping|Marswalk.uproject -game"
 # The Cloudflare tunnel (LaunchAgent earth.marswalk.tunnel) forwards play.marswalk.earth to :80.
-# Not a packaged build: the HUD and mission logic are Python, which only runs in the editor binary.
+# For 24/7 hosting, run it under launchd so it comes back after crashes and reboots:
+#   cp tools/earth.marswalk.serve.plist ~/Library/LaunchAgents/ && launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/earth.marswalk.serve.plist
+#   restart: launchctl kickstart -k gui/$(id -u)/earth.marswalk.serve   log: ~/Library/Logs/marswalk-serve.log
+# Runs the packaged Shipping app (tools/package.sh) when it is installed, else the editor binary with -game.
 set -e
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Volumes/Transend/Apps/Xcode.app/Contents/Developer}"
 UE="${UE:-/Volumes/Transend/Apps/UE_5.8}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WILBUR="$UE/Engine/Plugins/Media/PixelStreaming2/Resources/WebServers/SignallingWebServer"
 LOGS="$ROOT/.scratch/serve"
+SLOTS="${SLOTS:-2}"
+EXTRA=("$@")  # extra game args, passed to every copy
+APP="${APP:-$HOME/Applications/Marswalk/Marswalk.app/Contents/MacOS/Marswalk-Mac-Shipping}"
+if [ -x "$APP" ]; then GAME=("$APP")
+else GAME=("$UE/Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor" "$ROOT/Marswalk/Marswalk.uproject" -game); fi
+# Every copy shares this Mac's GPU and 16 GB of unified memory. One copy runs full quality; with more,
+# each gets 720p, a capped texture pool and 30 fps, or memory swaps and frame capture stalls.
+if [ "$SLOTS" -gt 1 ]; then RES=(-ResX=1280 -ResY=720) LIGHT="r.Streaming.PoolSize 800,t.MaxFPS 30"
+else RES=(-ResX=1600 -ResY=900) LIGHT=""; fi
 mkdir -p "$LOGS"
 # UE 5.8 ships the signalling server half-updated from 5.7. Three idempotent fixes:
 # 1. it imports the 5.7 package name: alias it to the 5.8 package
@@ -43,8 +57,8 @@ cat > "$LOGS/wilbur.json" <<EOF
 EOF
 (cd "$WILBUR" && exec node dist/index.js --config_file="$LOGS/wilbur.json") > "$LOGS/wilbur.out" 2>&1 &
 SIGNAL=$!
-# One player at a time: the tunnel sends / and /queue/* to this queue page (port 8099).
-python3 "$ROOT/tools/queue_server.py" > "$LOGS/queue.out" 2>&1 &
+# The tunnel sends / and /queue/* to the queue page (port 8099), which hands each visitor a free copy.
+python3 "$ROOT/tools/queue_server.py" --slots "$SLOTS" > "$LOGS/queue.out" 2>&1 &
 QUEUE=$!
 trap 'kill $SIGNAL $TURN $QUEUE 2>/dev/null' EXIT
 sleep 2
@@ -58,7 +72,28 @@ caffeinate -i -w $$ &  # keep the Mac from idle-sleeping while hosting (the disp
 # Bitrate: the default 40 Mbit/s cap is more than a home upload or the relay can carry.
 # -muteaudio silences this Mac's speakers only: it zeroes the final output after Pixel Streaming
 # has captured the main submix, so viewers still hear the game.
-"$UE/Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor" "$ROOT/Marswalk/Marswalk.uproject" \
-  -game -RenderOffScreen -muteaudio -ResX=1600 -ResY=900 \
-  -PixelStreamingConnectionURL=ws://127.0.0.1:8888 \
-  -PixelStreamingWebRTCMaxBitrate=8000000 -PixelStreamingWebRTCStartBitrate=2000000 "$@"
+# Each copy watches its own job folder (tools/ue.py slot_jobs) so the queue resets only that player's mission.
+GAMES=()
+start_game() {  # $1 = slot; keeps the previous crash log as gameN.prev.out
+  mv -f "$LOGS/game$1.out" "$LOGS/game$1.prev.out" 2>/dev/null || true
+  MARSWALK_JOBS="$ROOT/.scratch/ue_jobs_slot$1" \
+  "${GAME[@]}" \
+    -RenderOffScreen -muteaudio "${RES[@]}" -ExecCmds="$LIGHT" \
+    -PixelStreamingConnectionURL=ws://127.0.0.1:8888 -PixelStreamingID="slot$1" \
+    -PixelStreamingWebRTCMaxBitrate=8000000 -PixelStreamingWebRTCStartBitrate=2000000 "${EXTRA[@]}" \
+    > "$LOGS/game$1.out" 2>&1 &
+  GAMES[$1]=$!
+}
+for ((i = 0; i < SLOTS; i++)); do start_game $i; done
+trap 'kill $SIGNAL $TURN $QUEUE "${GAMES[@]}" 2>/dev/null' EXIT
+# Supervise: a crashed game is relaunched on its own (the other player keeps playing). If the
+# signalling server, TURN or queue dies, exit non-zero so launchd (earth.marswalk.serve) restarts everything.
+# (one pid per kill: bash 3.2's `kill -0 a b c` succeeds if any one is alive)
+while kill -0 $SIGNAL 2>/dev/null && kill -0 $TURN 2>/dev/null && kill -0 $QUEUE 2>/dev/null; do
+  for ((i = 0; i < SLOTS; i++)); do
+    kill -0 "${GAMES[$i]}" 2>/dev/null || { echo "$(date) game$i exited, restarting"; start_game $i; }
+  done
+  sleep 10
+done
+echo "$(date) a core service exited; leaving so launchd restarts the stack"
+exit 1

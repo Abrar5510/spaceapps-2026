@@ -28,3 +28,6 @@ data/site/far_terrain.glb
 
 # intermediates rebuilt by tools/build_site.py from data/raw
 data/work/
+
+# copied from data/site by tools/package.sh
+Marswalk/Content/SiteData/

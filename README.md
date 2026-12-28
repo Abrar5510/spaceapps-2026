@@ -39,7 +39,7 @@ NASA files ─> tools/prep_site.py ─> terrain + layer textures, slope, roughne
               tools/build_unreal.sh ─> Unreal level: Nanite terrain, layer material, Mars sky/Sun/dust,
                          │             route line, stop beacons, rocks, plan camera, HUD widget
                          │
-              Marswalk/Content/Python/marswalk_hud.py ─> per-frame HUD + plan view logic
+              Marswalk/Source/Marswalk/MarswalkMission.cpp ─> per-frame HUD + plan view logic
                          │
               Pixel Streaming 2 ─> browser
 ```
@@ -49,7 +49,7 @@ NASA files ─> tools/prep_site.py ─> terrain + layer textures, slope, roughne
 - **Stops.** Curiosity's own positions on those sols: the ridge stop (sol 4628), the Monte Grande hollow where it drilled "Valle de la Luna" (sol 4693), the Nevado Sajama ridge drill (sol 4718), and the southern edge of the boxwork (sol 4855).
 - **Radiation.** Curiosity RAD measured 0.21 mGy/day (0.64 mSv/day) on the surface (Hassler et al. 2014), and 8.1 mGy during the 20 May 2024 solar storm.
 - **Conditions.** The REMS record for sol 4693 gives temperatures, pressure, UV, sunrise and sunset. The Sun is placed from the solar declination at Ls 157° and the site latitude, so shadows match the time of day.
-- **Unreal 5.8.** The DTM becomes 16 Nanite tiles with collision on the real surface. One material blends the HiRISE image, slope, thermal and hazard layers, switched by a Material Parameter Collection. The sky uses Mars values: thin CO₂ plus dust with optical depth about 0.6, which gives a butterscotch sky. Mars gravity is 3.71 m/s²; because the walk is a 10x time-lapse, falls are sped up to match so the walker stays on the ground. 74,000 scanned rocks (Poly Haven, CC0) sit where the DTM is rough, and scanned sand, regolith and bedrock add close-up grain under the HiRISE colour: bedrock where the DTM is steep or blocky, sand where HiRISE is dark. The rest of the HiRISE strip (7.5 km × 18.5 km) is the backdrop, so the horizon is Mount Sharp itself. The project has no C++. Scene building and the HUD logic are Python inside the editor and game, and the HUD layout is a UMG widget.
+- **Unreal 5.8.** The DTM becomes 16 Nanite tiles with collision on the real surface. One material blends the HiRISE image, slope, thermal and hazard layers, switched by a Material Parameter Collection. The sky uses Mars values: thin CO₂ plus dust with optical depth about 0.6, which gives a butterscotch sky. Mars gravity is 3.71 m/s²; because the walk is a 10x time-lapse, falls are sped up to match so the walker stays on the ground. 74,000 scanned rocks (Poly Haven, CC0) sit where the DTM is rough, and scanned sand, regolith and bedrock add close-up grain under the HiRISE colour: bedrock where the DTM is steep or blocky, sand where HiRISE is dark. The rest of the HiRISE strip (7.5 km × 18.5 km) is the backdrop, so the horizon is Mount Sharp itself. Scene building is Python inside the editor; the mission and HUD logic are C++ (`Source/Marswalk/MarswalkMission.cpp`), and the HUD layout is a UMG widget.
 
 ## Run it
 
@@ -70,10 +70,16 @@ open -n --env DEVELOPER_DIR=/Volumes/Transend/Apps/Xcode.app/Contents/Developer 
 ### Host it online (play.marswalk.earth)
 
 ```bash
+tools/package.sh
+```
+
+Builds an optimised Shipping app (cooked content, no editor, mission logic in C++) and installs it to `~/Applications/Marswalk/Marswalk.app`. Rerun it after changing the game. It is signed without Apple's App Sandbox (`Config/DefaultEngine.ini`), because the sandbox blocks Pixel Streaming's network connection and the queue's key file.
+
+```bash
 tools/serve.sh
 ```
 
-Starts the Pixel Streaming 2 signalling server (player page on port 80, streamer on 8888), a TURN relay and the game streaming into it. The game renders offscreen with no window (a minimized window freezes the stream), and the Mac is kept awake while it runs. Stop everything with `pkill -f "Marswalk.uproject -game"`. The script also applies three fixes to the signalling server that ships with UE 5.8 (a leftover 5.7 package name, the commander version, and the static-file switch). A Cloudflare Tunnel running as a macOS LaunchAgent forwards https://play.marswalk.earth to port 80, so no ports are opened on the router.
+Starts the Pixel Streaming 2 signalling server (player page on port 80, streamer on 8888), a TURN relay and the game streaming into it. The game renders offscreen with no window (a minimized window freezes the stream), and the Mac is kept awake while it runs. It runs the packaged app when it is installed, otherwise the editor binary with `-game`. Stop everything with `pkill -f "Marswalk-Mac-Shipping|Marswalk.uproject -game"`. The script also applies three fixes to the signalling server that ships with UE 5.8 (a leftover 5.7 package name, the commander version, and the static-file switch). A Cloudflare Tunnel running as a macOS LaunchAgent forwards https://play.marswalk.earth to port 80, so no ports are opened on the router.
 
 Cloudflare's tunnel carries only the web page, not the WebRTC video. For viewers outside the host's network, the video goes through a coturn TURN relay on the host (`brew install coturn`), published with Tailscale Funnel as TLS on port 8443. One-time setup: `tailscale funnel --bg --tls-terminated-tcp=8443 tcp://127.0.0.1:3478`. The stream is capped at 8 Mbit/s so a home upload can carry it, and the game runs with `-muteaudio`, which silences the host's speakers while viewers still hear it.
 
@@ -89,8 +95,6 @@ ingress:
   - service: http_status:404
 ```
 
-The game runs from the editor binary in `-game` mode rather than as a packaged build, because the HUD and mission logic are Python, which only runs with the editor.
-
 | Key | Action |
 |---|---|
 | Enter | Open the airlock (starts the EVA) |
@@ -104,8 +108,6 @@ The game runs from the editor binary in `-game` mode rather than as a packaged b
 | L | Data layer: HiRISE image → slope → thermal inertia → hazards |
 | K | Solar storm on/off (it also arrives by itself after the second core) |
 | R | New mission |
-
-The same commands work from the browser console through Pixel Streaming: `py import marswalk_hud; marswalk_hud.press('M')`.
 
 ## Rebuild from the NASA data
 
@@ -131,7 +133,7 @@ Demo videos: `python3 tools/demo_script.py` writes the chapter plan; start the s
 
 ## Assumptions
 
-Suit pace (0.7 m/s), slope limit (20°), rock limit (0.5 m), sand slowdown (30 %) and time per stop (30 min) are planning assumptions, not measurements. They are constants at the top of `tools/plan_route.py`. The THEMIS thermal inertia is 100 m/px, so it marks sandier vs firmer ground at that scale only. HiRISE resolves features of about 3 m: smaller rocks are not in the DTM, and the walk-view clasts are placed for scale, not mapped. The suit rules (4 h of oxygen, 250 µGy dose rule, 30 min per core) are assumptions at the top of `Marswalk/Content/Python/marswalk_hud.py`.
+Suit pace (0.7 m/s), slope limit (20°), rock limit (0.5 m), sand slowdown (30 %) and time per stop (30 min) are planning assumptions, not measurements. They are constants at the top of `tools/plan_route.py`. The THEMIS thermal inertia is 100 m/px, so it marks sandier vs firmer ground at that scale only. HiRISE resolves features of about 3 m: smaller rocks are not in the DTM, and the walk-view clasts are placed for scale, not mapped. The suit rules (4 h of oxygen, 250 µGy dose rule, 30 min per core) are assumptions at the top of `Marswalk/Source/Marswalk/MarswalkMission.cpp`.
 
 ## Super Intelligence (AI) use
 
@@ -140,7 +142,7 @@ The code in this repository (data pipeline, route planner, Unreal build scripts,
 ## Layout
 
 ```
-Marswalk/        UE 5.8 project (Pixel Streaming 2, Nanite, Lumen, VSM); Content/Python = HUD + job runner
+Marswalk/        UE 5.8 project (Pixel Streaming 2, Nanite, Lumen, VSM); Source = mission + HUD logic; Content/Python = editor job runner
 tools/           data pipeline (*.py), Unreal build scripts (unreal/), editor launcher, video
 data/site/       baked site data (Git LFS for images); data/raw/ is git-ignored
 media/           demo videos (30 s cut and full walkthrough)

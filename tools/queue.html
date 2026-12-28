@@ -49,11 +49,11 @@ async function join() {
   } catch (e) { offline(); }
 }
 
-function startPlaying() {
+function startPlaying(slot) {
   if (play.firstChild) return;
   const ws = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws';
   const f = document.createElement('iframe');
-  f.src = '/player.html?ss=' + encodeURIComponent(ws);
+  f.src = '/player.html?ss=' + encodeURIComponent(ws) + '&StreamerId=slot' + slot;
   f.allow = 'autoplay; fullscreen';
   f.title = 'Marswalk live stream';
   play.appendChild(f);
@@ -79,7 +79,7 @@ async function poll() {
     return;
   }
   if (s.pos === 0) {
-    startPlaying();
+    startPlaying(s.slot);
     if (s.turn_left !== null) {
       bar.textContent = s.waiting + (s.waiting === 1 ? ' person' : ' people') + ' waiting · ' + mmss(s.turn_left) + ' left';
       bar.style.display = 'block';
@@ -88,7 +88,7 @@ async function poll() {
     }
   } else {
     stopPlaying();
-    show('<p>One person plays at a time.</p><div class="big">#' + s.pos + '</div>' +
+    show('<p>Every seat is taken right now.</p><div class="big">#' + s.pos + '</div>' +
       '<p>' + (s.pos === 1 ? 'You’re next.' : (s.pos - 1) + ' ahead of you.') +
       ' Turns last up to ' + (s.turn_seconds / 60) + ' minutes while others wait.</p>' +
       '<p>Keep this tab open to hold your place. Meanwhile, <a href="' + VIDEO + '" target="_blank" rel="noopener">watch the demo video</a>.</p>');

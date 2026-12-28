@@ -3,6 +3,9 @@
 	"EngineAssociation": "5.8",
 	"Category": "",
 	"Description": "Hyperlocal Marswalk planner for the NASA Space Apps 2026 Martian Map challenge",
+	"Modules": [
+		{ "Name": "Marswalk", "Type": "Runtime", "LoadingPhase": "Default" }
+	],
 	"Plugins": [
 		{ "Name": "PixelStreaming2", "Enabled": true },
 		{ "Name": "PythonScriptPlugin", "Enabled": true },

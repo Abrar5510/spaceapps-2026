@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Keeps tools/serve.sh (signalling :80, TURN, queue, game copies) running 24/7: starts at login,
+     restarts it whenever it exits. Retries every 15 s until the Transend drive and network are up. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>earth.marswalk.serve</string>
+  <key>ProgramArguments</key>
+  <!-- Started through node: macOS blocks launchd jobs from the Transend (removable) drive unless the
+       job's binary has that permission. node already has it (n8n runs from Transend); /bin/bash doesn't. -->
+  <array>
+    <string>/Users/abrar/.nvm/versions/node/v24.16.0/bin/node</string>
+    <string>-e</string>
+    <string>require("child_process").spawn("/bin/bash", ["/Volumes/Transend/SpaceApps2026/tools/serve.sh"], {stdio: "inherit"}).on("exit", c => process.exit(c ?? 1))</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key><string>/Users/abrar/.nvm/versions/node/v24.16.0/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>15</integer>
+  <key>StandardOutPath</key><string>/Users/abrar/Library/Logs/marswalk-serve.log</string>
+  <key>StandardErrorPath</key><string>/Users/abrar/Library/Logs/marswalk-serve.log</string>
+</dict>
+</plist>

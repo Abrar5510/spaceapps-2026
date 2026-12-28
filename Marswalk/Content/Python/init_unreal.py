@@ -9,7 +9,7 @@ import traceback
 
 import unreal
 
-JOBS = os.path.abspath(os.path.join(unreal.Paths.project_dir(), "..", ".scratch", "ue_jobs"))
+JOBS = os.environ.get("MARSWALK_JOBS") or os.path.abspath(os.path.join(unreal.Paths.project_dir(), "..", ".scratch", "ue_jobs"))
 os.makedirs(JOBS, exist_ok=True)
 _acc = [0.0]
 
@@ -63,7 +63,4 @@ try:  # keep rendering and running jobs while another app is in front
 except Exception:
     pass  # -game has no editor settings
 
-import marswalk_hud  # noqa: E402  helmet HUD / plan view logic for PIE and -game
-
-marswalk_hud.start()
 unreal.log(f"Marswalk job runner watching {JOBS}")
