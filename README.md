@@ -8,6 +8,10 @@ Source code: https://github.com/Abrar5510/spaceapps-2026
 
 > **About lag in the live demo.** The browser version will feel slower and blurrier than the game really is. It is not a packaged build: it is the Unreal editor binary running in `-game` mode on one home Mac, encoded to video and sent over a home internet upload capped at 8 Mbit/s, and for most outside viewers routed through a TURN relay over TCP. That adds input delay and compression artefacts. Run natively (see [Run it](#run-it)), the same scene plays much faster and smoother at full quality. The demo videos are recorded from the native game.
 
+| Drilling a core | Solar storm |
+|---|---|
+| ![Drilling a core at a science stop](media/shots/drill.png) | ![A solar storm during the walk](media/shots/storm.png) |
+
 ## Summary
 
 Marswalk is a hyperlocal map for one astronaut excursion: a 2 km × 2 km piece of Mount Sharp in Gale crater, where Curiosity explored boxwork ridges in 2025. The science goal is to sample a ridge and the hollow beside it to learn how long groundwater flowed there. We built the ground from NASA's 1 m HiRISE elevation model and 25 cm HiRISE image, layered THEMIS thermal inertia, slope and a hazard map, and planned a 2.0 km walking loop for a suited astronaut that avoids slopes over 20° and blocky rock. The loop visits four stops Curiosity actually drilled or imaged. It runs in Unreal Engine 5.8 and streams to a browser. In the habitat, the crew sees a plan view with route numbers, dose and weather. On the walk, a helmet HUD gives bearing and distance to the next stop, slope underfoot, elapsed time, radiation dose from Curiosity's RAD, time to sunset and the walk home, plus Curiosity's own photo of each stop. A solar-storm switch replays the May 2024 event RAD measured and tells the walker to turn back.
@@ -61,10 +65,12 @@ tools/editor.sh
 
 Opens the project with `DEVELOPER_DIR` pointed at Xcode. In the editor, press **Play**. Pixel Streaming 2 streams the Play-In-Editor view automatically. Open http://localhost and click to start. The editor hosts the signalling server on ports 80/8888.
 
+The scripts look for Xcode and Unreal Engine 5.8 on the drive we built on. If yours are elsewhere, set `DEVELOPER_DIR` and `UE` first.
+
 Standalone window instead of the editor:
 
 ```bash
-open -n --env DEVELOPER_DIR=/Volumes/Transend/Apps/Xcode.app/Contents/Developer -a /Volumes/Transend/Apps/UE_5.8/Engine/Binaries/Mac/UnrealEditor.app --args "$PWD/Marswalk/Marswalk.uproject" -game -windowed -ResX=1600 -ResY=900
+tools/editor.sh -game -windowed -ResX=1600 -ResY=900
 ```
 
 ### Host it online (play.marswalk.earth)
@@ -147,10 +153,3 @@ media/           demo videos (30 s cut and full walkthrough)
 DATA.md          every dataset, tool and asset used
 PLAN.md          build plan
 ```
-
-## Before submitting
-
-- [ ] Push to GitHub and make the repository public; check it opens logged out
-- [ ] Upload `media/marswalk_demo.mp4` to a public link (the form needs a link)
-- [ ] Confirm the Universal Event deadline on the Space Apps site
-- [ ] Fill in the Project tab (summary above, details, DATA.md lists), then press **Submit for Judging**
